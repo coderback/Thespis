@@ -39,7 +39,9 @@ def record(name="2026-11-18_20-21-19-seed19-0042", md="# a week", data=None):
 
 
 def test_the_build_is_served_and_a_link_keeps_its_seed(client):
-    assert "<canvas" in client.get("/ice/").text
+    page = client.get("/ice/")
+    assert "<canvas" in page.text
+    assert page.headers["cache-control"] == "no-cache"  # so a browser never plays an old build after a deploy
     r = client.get("/ice?seed=19", follow_redirects=False)
     assert r.status_code == 307 and r.headers["location"] == "/ice/?seed=19"
 

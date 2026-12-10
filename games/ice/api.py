@@ -140,9 +140,19 @@ def _thespis() -> _Front:
     return _Front(create_app(host=host), game.id, json.dumps({"id": game.id}).encode())
 
 
+class _Build(StaticFiles):
+    """The web build, which a browser asks after every time it loads it: without that, a browser guesses from the
+    file's age that the old build is still good and plays it after a deploy. The ETag makes asking cheap (a 304)."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def install(app: FastAPI) -> None:
     """The routes always (they answer 404 while it's off); the API and the build only when it's on."""
     app.include_router(router)
     if enabled():
         app.mount("/thespis", _thespis(), name="thespis")
-        app.mount("/ice", StaticFiles(directory=WEB, html=True), name="ice")
+        app.mount("/ice", _Build(directory=WEB, html=True), name="ice")
