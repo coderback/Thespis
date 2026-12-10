@@ -450,14 +450,14 @@ func evening() -> ThespisResult:
 	return r
 
 
-## Whoever Gilchrist has the lantern from, by name: the first teller of it he heard.
+## Whoever Gilchrist has the lantern from, by name: the first teller of it he heard besides Anton; "Someone" if none.
 func _teller() -> String:
 	var r := await Thespis.inspect("gilchrist")
 	if r.ok:
 		for b in r.value.beliefs:
 			if b.claim.pred == "lantern":
 				for e in b.evidence:
-					if NAMES.has(e.source):
+					if NAMES.has(e.source) and e.source not in ["player", "gilchrist"]:
 						return NAMES[e.source]
 	return "Someone"
 

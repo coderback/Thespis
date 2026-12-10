@@ -62,16 +62,17 @@ func _ready() -> void:
 	heard.clear()
 	await case.end_phase()
 	check(heard.size() == 1 and heard[0].begins_with("gilchrist:"), "the evening at the post: Gilchrist asks (%s)" % ", ".join(heard))
-	# Still at the post: Anton names Ashby twice, then asks about the night four times. Each reply is its own.
+	# Still at the post: Anton blames Ashby's lantern twice, then asks about the night four times. Each reply is its
+	# own, and none names Anton as the one Gilchrist has the lantern from.
 	heard.clear()
-	await case.tell("gilchrist", {"pred": "fired", "a": "ashby", "b": "otto"})
-	await case.tell("gilchrist", {"pred": "fired", "a": "ashby", "b": "otto"})
+	await case.tell("gilchrist", {"pred": "lantern", "a": "ashby"})
+	await case.tell("gilchrist", {"pred": "lantern", "a": "ashby"})
 	for i in 4:
 		await case.ask("gilchrist")
 	var lines := {}
 	for h in heard:
 		lines[h] = true
-	check(heard.size() == 6 and lines.size() == 6 and heard[1].contains("already"),
+	check(heard.size() == 6 and lines.size() == 6 and heard[1].contains("already") 			and not heard.any(func(h): return h.contains("you says")),
 			"Gilchrist doesn't say the same thing twice:\n    %s" % "\n    ".join(heard))
 	await case.end_phase()
 	check(case.day() == 2 and case.part() == 0, "the night passed: day 2, morning")
