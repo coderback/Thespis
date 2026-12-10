@@ -21,23 +21,32 @@ const ROLES := {"gilchrist": "North-West Mounted Police", "vera": "your sister",
 		"sandor": "the watchman's son", "billy": "the wood boy", "maggie": "keeps the roadhouse",
 		"otto": "trader and lender", "ashby": "came over the pass in the fall", "martha": "sews gloves and moccasins"}
 const SHE := ["vera", "maggie", "martha"]
-## What Anton can tell people: as he'd say it, the claim, and how it reads on the note of what they have from him.
+## What Anton can tell people: as he'd say it, the claim, how it reads on the note of what they have from him, and
+## Gilchrist's line for it (coldwater.toml).
 const STORIES := [
-	["I was at Věra's till late that night.", {"pred": "with_vera", "a": "player"}, "you were at Věra's till late"],
-	["It was Ashby's lantern in the lane.", {"pred": "lantern", "a": "ashby"}, "the lantern in the lane was Ashby's"],
-	["Ashby set the fire.", {"pred": "fired", "a": "ashby", "b": "otto"}, "Ashby set the fire"],
-	["It was the watchman's lamp.", {"pred": "fired", "a": "tamas", "b": "otto"}, "it was the watchman's lamp"],
-	["Tamás was drunk on watch.", {"pred": "drunk", "a": "tamas"}, "Tamás was drunk on watch"],
-	["Maggie sold him the bottle.", {"pred": "sold_bottle", "a": "maggie", "b": "tamas"}, "Maggie sold Tamás the bottle"],
-	["Otto burned his own store.", {"pred": "fired", "a": "otto", "b": "otto"}, "Otto burned his own store"],
-	["Otto was dealing a crooked game that night.", {"pred": "fixed_game", "a": "otto"}, "Otto was dealing a crooked game"],
-	["Ashby's wanted in Seattle.", {"pred": "wanted", "a": "ashby"}, "Ashby is wanted in Seattle"],
-	["Martha saw someone in the lane.", {"pred": "saw_lane", "a": "martha"}, "Martha saw someone in the lane"],
-	["It was the wood boy's lantern.", {"pred": "lantern", "a": "billy"}, "the lantern in the lane was Billy's"],
+	["I was at Věra's till late that night.", {"pred": "with_vera", "a": "player"},
+			"you were at Věra's till late", "told_alibi"],
+	["It was Ashby's lantern in the lane.", {"pred": "lantern", "a": "ashby"},
+			"the lantern in the lane was Ashby's", "told_lantern_ashby"],
+	["Ashby set the fire.", {"pred": "fired", "a": "ashby", "b": "otto"}, "Ashby set the fire", "told_fired_ashby"],
+	["It was the watchman's lamp.", {"pred": "fired", "a": "tamas", "b": "otto"},
+			"it was the watchman's lamp", "told_lamp"],
+	["Tamás was drunk on watch.", {"pred": "drunk", "a": "tamas"}, "Tamás was drunk on watch", "told_drunk"],
+	["Maggie sold him the bottle.", {"pred": "sold_bottle", "a": "maggie", "b": "tamas"},
+			"Maggie sold Tamás the bottle", "told_bottle"],
+	["Otto burned his own store.", {"pred": "fired", "a": "otto", "b": "otto"},
+			"Otto burned his own store", "told_fired_otto"],
+	["Otto was dealing a crooked game that night.", {"pred": "fixed_game", "a": "otto"},
+			"Otto was dealing a crooked game", "told_game"],
+	["Ashby's wanted in Seattle.", {"pred": "wanted", "a": "ashby"}, "Ashby is wanted in Seattle", "told_wanted"],
+	["Martha saw someone in the lane.", {"pred": "saw_lane", "a": "martha"},
+			"Martha saw someone in the lane", "told_saw"],
+	["It was the wood boy's lantern.", {"pred": "lantern", "a": "billy"},
+			"the lantern in the lane was Billy's", "told_lantern_billy"],
 	["Billy was at Brand's back door that night.", {"pred": "woodpile", "a": "billy"},
-			"Billy was at Brand's back door that night"],
+			"Billy was at Brand's back door that night", "told_woodpile"],
 	["Otto was in Maggie's back room at one.", {"pred": "back_room", "a": "otto"},
-			"Otto was in Maggie's back room at one"],
+			"Otto was in Maggie's back room at one", "told_back_room"],
 ]
 const SHORT := {"gilchrist": "Gilchrist", "vera": "Věra", "tamas": "Tamás", "sandor": "Sándor", "billy": "Billy",
 		"maggie": "Maggie", "otto": "Otto", "ashby": "Ashby", "martha": "Martha"}
@@ -53,6 +62,7 @@ var face_day := 0  ## the day Tamás sees a face again; 0, never
 var face_seen := false  ## Martha saw his face in the lane (on some seeds)
 var _memory: Array = []  ## what Tamás sees that day: Anton's face, or another man's
 var playing := false
+var _asked_gilchrist := 0  ## how often Anton has asked Gilchrist about the night
 var done := false
 var sat_with_him := false  ## tonight's evening at the post is done
 var _comforted := {}  ## who Anton comforted today: once a day counts
@@ -227,6 +237,9 @@ func others(besides: String) -> Array:
 
 
 func tell(npc: String, claim: Dictionary) -> void:
+	var line: Array = []
+	if npc == "gilchrist":
+		line = await _told_line(claim)
 	await Thespis.observe(ThespisClient.event("tell", "player", npc, claim, others(npc), {"said": true}))
 	if not told.has(npc):
 		told[npc] = []
@@ -234,7 +247,32 @@ func tell(npc: String, claim: Dictionary) -> void:
 	_note("tell", {"to": npc, "what": story_note(claim), "claim": claim})
 	if npc == "gilchrist" and claim.get("pred") == "fixed_game" and claim.get("a") == "otto":
 		await Thespis.update("otto", {"flags": {"found_out": true}})  # his game is out: he may as well tell
-	_say(await Thespis.react(npc, "told"))
+	if npc == "gilchrist":
+		_say(await Thespis.react(npc, line[0], {"fill": {"teller": line[1]}}))
+	else:
+		_say(await Thespis.react(npc, "told"))
+
+
+## Gilchrist's reply to a story, picked before he hears it: [line, whoever he has it from]. Told it again, he says so;
+## heard it from someone else, or the opposite of it, he names them; otherwise the story's own line.
+func _told_line(claim: Dictionary) -> Array:
+	for t in told.get("gilchrist", []):
+		if _same(t.claim, claim):
+			return ["told_again", ""]
+	var against := claim.duplicate()
+	against["neg"] = not bool(claim.get("neg", false))
+	var r := await Thespis.inspect("gilchrist")
+	if r.ok:
+		for b in r.value.beliefs:
+			if b.status != "active" or not (_same(b.claim, claim) or _same(b.claim, against)):
+				continue
+			for e in b.evidence:
+				if NAMES.has(e.source) and e.source not in ["player", "gilchrist"]:
+					return ["told_heard" if _same(b.claim, claim) else "told_against", NAMES[e.source]]
+	for st in STORIES:
+		if _same(st[1], claim):
+			return [st[3], ""]
+	return ["told", ""]
 
 
 ## How a claim Anton told reads on the note: the story's own words, or the claim's.
@@ -266,6 +304,14 @@ func ask(npc: String) -> void:
 				_say(await Thespis.react("sandor", "asked"))
 			else:
 				_say(r)
+		"gilchrist":  # he turns it round, then gives what he has, no more
+			_asked_gilchrist += 1
+			var line: String = ["asked", "asked_again", "", "asked_more"][mini(_asked_gilchrist, 4) - 1]
+			var teller := ""
+			if line.is_empty():
+				teller = await _teller()
+				line = "asked_case" if teller == "Someone" else "asked_lantern"
+			_say(await Thespis.react(npc, line, {"fill": {"teller": teller}}))
 		_:
 			_say(await Thespis.react(npc, "asked"))
 
