@@ -503,6 +503,9 @@ func _take() -> HTTPRequest:
 	if not _idle.is_empty():
 		return _idle.pop_back()
 	var http := HTTPRequest.new()
+	# In a browser the page has unpacked a gzip reply already but still says gzip, and unpacking it again fails: so
+	# the web build doesn't ask for it, and the browser handles compression as it would for any page.
+	http.accept_gzip = not OS.has_feature("web")
 	add_child(http)
 	return http
 
